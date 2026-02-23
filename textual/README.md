@@ -68,6 +68,27 @@ python -m textual
 
 Head over to the [Textual documentation](http://textual.textualize.io/) to start building!
 
+## Mounting widgets (remove parameter) 🗑️
+
+Both ``Widget.mount``/``mount_all`` and ``App.mount``/``mount_all`` now
+accept an optional ``remove`` keyword argument. Supply a CSS-style
+selector and any matching widgets under the parent will be removed
+*before* the new widgets are inserted. The two operations are wrapped
+in ``App.batch_update()`` so the change is atomic and won’t cause any
+flicker on-screen.
+
+Selectors behave the same way as for ``query`` (e.g. ``"Label"`` for a
+widget type, ``"#foo"`` for an ID, ``".bar"`` for a class). Use
+``"*"`` to clear all descendants. An empty string or ``None`` is a
+no-op. When mounting on the app instance the parameter is forwarded to
+the currently-displayed screen.
+
+### Compatibility
+
+This feature is part of the active development branch. Existing code
+that omits the ``remove`` argument continues to work exactly as before.
+
+
 ## Join us on Discord
 
 Join the Textual developers and community on our [Discord Server](https://discord.gg/Enf6Z3qhVr).
