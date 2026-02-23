@@ -68,6 +68,29 @@ python -m textual
 
 Head over to the [Textual documentation](http://textual.textualize.io/) to start building!
 
+## Mount with Remove
+
+Textual supports removing widgets atomically during mount operations using the `remove` parameter. This allows you to update your UI efficiently without flickering:
+
+```python
+# Remove all buttons and mount a new label
+await container.mount(Label("New Label"), remove="Button")
+
+# Remove widgets by ID
+await container.mount(Button("New Button"), remove="#old_button")
+
+# Remove widgets by CSS class
+await container.mount(Static("Content"), remove=".removable")
+
+# Remove all children
+await container.mount(Label("Solo Label"), remove="*")
+
+# Remove with complex selectors
+await container.mount(Widget(), remove="Button.urgent")
+```
+
+The `remove` parameter accepts any CSS selector. The removal and mounting are performed atomically using `batch_update()` to prevent flicker. Only direct children of the target widget are removed; nested descendants are not affected.
+
 ## Join us on Discord
 
 Join the Textual developers and community on our [Discord Server](https://discord.gg/Enf6Z3qhVr).
