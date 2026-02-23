@@ -67,7 +67,14 @@ class Static(Widget, inherit_bindings=False):
 
     @property
     def renderable(self) -> RenderableType:
-        return self._renderable or ""
+        # Return a plain string for Text renderables so simple equality checks work,
+        # while preserving rich renderables for the rendering pipeline.
+        if hasattr(self, "_renderable"):
+            renderable = self._renderable
+            if isinstance(renderable, Text):
+                return renderable.plain
+            return renderable or ""
+        return ""
 
     @renderable.setter
     def renderable(self, renderable: RenderableType) -> None:

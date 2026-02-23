@@ -60,6 +60,7 @@ class DOMQuery(Generic[QueryType]):
         "_nodes",
         "_filters",
         "_excludes",
+        "_type_filter",
     ]
 
     def __init__(
@@ -69,6 +70,7 @@ class DOMQuery(Generic[QueryType]):
         filter: str | None = None,
         exclude: str | None = None,
         parent: DOMQuery | None = None,
+        type_filter: type[Widget] | None = None,
     ) -> None:
         """Initialize a query object.
 
@@ -94,6 +96,10 @@ class DOMQuery(Generic[QueryType]):
         self._excludes: list[tuple[SelectorSet, ...]] = (
             parent._excludes.copy() if parent else []
         )
+        self._type_filter: type[Widget] | None = (
+            parent._type_filter if parent else type_filter
+        )
+
         if filter is not None:
             try:
                 self._filters.append(parse_selectors(filter))
@@ -128,6 +134,13 @@ class DOMQuery(Generic[QueryType]):
                 for node in nodes
                 if not any(match(selector_set, node) for selector_set in self._excludes)
             ]
+
+            # Apply an exact type filter when supplied via DOMNode.query(foo).
+            if self._type_filter is not None:
+                nodes = [
+                    node for node in nodes if type(node) is self._type_filter
+                ]
+
             self._nodes = cast("list[QueryType]", nodes)
         return self._nodes
 

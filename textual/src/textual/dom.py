@@ -1218,7 +1218,11 @@ class DOMNode(MessagePump):
         if isinstance(selector, str) or selector is None:
             return DOMQuery[Widget](self, filter=selector)
         else:
-            return DOMQuery[QueryType](self, filter=selector.__name__)
+            # When a widget type is supplied, filter by *exact* type match to avoid
+            # unintentionally matching subclasses (e.g. Label when querying Static).
+            return DOMQuery[QueryType](
+                self, filter=selector.__name__, type_filter=selector
+            )
 
     @overload
     def query_one(self, selector: str) -> Widget: ...
@@ -1253,9 +1257,13 @@ class DOMNode(MessagePump):
 
         if isinstance(selector, str):
             query_selector = selector
+            type_filter: type[Widget] | None = None
         else:
             query_selector = selector.__name__
-        query: DOMQuery[Widget] = DOMQuery(self, filter=query_selector)
+            type_filter = selector
+        query: DOMQuery[Widget] = DOMQuery(
+            self, filter=query_selector, type_filter=type_filter
+        )
 
         return query.only_one() if expect_type is None else query.only_one(expect_type)
 

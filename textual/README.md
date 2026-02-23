@@ -68,6 +68,23 @@ python -m textual
 
 Head over to the [Textual documentation](http://textual.textualize.io/) to start building!
 
+### 🧹 Atomic remove + mount
+
+`Widget.mount`, `Widget.mount_all`, and `App.mount` now accept a `remove` selector to make swap-style updates trivial—and flicker free:
+
+```python
+# Remove direct children matching the selector *before* mounting the new ones
+await container.mount(
+    Button("New"),
+    remove="Label",  # supports CSS selectors, e.g. "Label.old", ".class", "#id", "*"
+)
+```
+
+- `remove` is applied to the widget’s **direct children** (not deep descendants).
+- The operation is batched internally (via `App.batch_update`) so remove+mount happens atomically—no intermediate refresh or flicker.
+- Use `"*"` to clear all direct children before mounting replacements.
+- You can also pass a widget **type** (`remove=Label`) if you prefer Python types over selectors.
+
 ## Join us on Discord
 
 Join the Textual developers and community on our [Discord Server](https://discord.gg/Enf6Z3qhVr).
