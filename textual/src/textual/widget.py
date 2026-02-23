@@ -53,6 +53,9 @@ from .actions import SkipAction
 from .await_remove import AwaitRemove
 from .box_model import BoxModel
 from .cache import FIFOCache
+from .css.errors import TokenError
+from .css.match import match
+from .css.parse import parse_selectors
 from .css.query import NoMatches, WrongType
 from .css.scalar import ScalarOffset
 from .dom import DOMNode, NoScreen
@@ -833,11 +836,51 @@ class Widget(DOMNode):
         except ValueError:
             raise MountError(f"{spot!r} is not a child of {self!r}") from None
 
+    def _select_children_for_removal(
+        self, remove: str | type[Widget] | None
+    ) -> list[Widget]:
+        """Select direct children to remove based on a selector or type.
+
+        Args:
+            remove: A CSS-like selector (e.g. ``"#id"``, ``".class"``, ``"*"``,
+                ``"Label.old"``) or a widget type.
+
+        Returns:
+            A list of child widgets scheduled for removal.
+        """
+
+        if remove is None:
+            return []
+        # Empty string means no removal
+        if isinstance(remove, str):
+            if remove == "":
+                return []
+            # Universal selector matches all direct children
+            if remove == "*":
+                return list(self._nodes)
+            # Parse CSS selector(s) and match against direct children only
+            try:
+                selector_sets = parse_selectors(remove)
+            except TokenError:
+                raise MountError(f"Unable to parse remove selector {remove!r}")
+            return [child for child in self._nodes if match(selector_sets, child)]
+
+        # Treat remove as a widget type
+        if isinstance(remove, type):
+            if not issubclass(remove, Widget):
+                raise MountError(
+                    f"Unsupported remove selector type: {remove!r}; expected a Widget subclass or selector string"
+                )
+            return [child for child in self._nodes if isinstance(child, remove)]
+
+        raise MountError(f"Unsupported remove selector type: {remove!r}")
+
     def mount(
         self,
         *widgets: Widget,
         before: int | str | Widget | None = None,
         after: int | str | Widget | None = None,
+        remove: str | type[Widget] | None = None,
     ) -> AwaitMount:
         """Mount widgets below this widget (making this widget a container).
 
@@ -849,6 +892,10 @@ class Widget(DOMNode):
             after: Optional location to mount after. An `int` is the index
                 of the child to mount after, a `str` is a `query_one` query to
                 find the widget to mount after.
+            remove: Optional selector or widget type. If provided, matching
+                *direct* children will be removed prior to mounting new widgets.
+                Use ``"*"`` to remove all direct children. Empty string means
+                no removal.
 
         Returns:
             An awaitable object that waits for widgets to be mounted.
@@ -880,20 +927,31 @@ class Widget(DOMNode):
                 "Only one of `before` or `after` can be handled -- not both"
             )
 
-        # Decide the final resting place depending on what we've been asked
-        # to do.
-        insert_before: int | None = None
-        insert_after: int | None = None
-        if before is not None:
-            parent, insert_before = self._find_mount_point(before)
-        elif after is not None:
-            parent, insert_after = self._find_mount_point(after)
-        else:
-            parent = self
+        # Removal should happen atomically with mounting to avoid flicker
+        # We wrap the operations in a batch update context.
+        with self.app.batch_update():
+            # Remove matching *direct* children first, if requested
+            if remove is not None:
+                to_remove = self._select_children_for_removal(remove)
+                if to_remove:
+                    # Schedule removal (detaches synchronously, prunes async)
+                    self.app._remove_nodes(to_remove, self)
 
-        mounted = self.app._register(
-            parent, *widgets, before=insert_before, after=insert_after
-        )
+            # Decide the final resting place depending on what we've been asked
+            # to do. Compute anchor *after* removals so indices reflect
+            # current children.
+            insert_before: int | None = None
+            insert_after: int | None = None
+            if before is not None:
+                parent, insert_before = self._find_mount_point(before)
+            elif after is not None:
+                parent, insert_after = self._find_mount_point(after)
+            else:
+                parent = self
+
+            mounted = self.app._register(
+                parent, *widgets, before=insert_before, after=insert_after
+            )
 
         await_mount = AwaitMount(self, mounted)
         self.call_next(await_mount)
@@ -905,6 +963,7 @@ class Widget(DOMNode):
         *,
         before: int | str | Widget | None = None,
         after: int | str | Widget | None = None,
+        remove: str | type[Widget] | None = None,
     ) -> AwaitMount:
         """Mount widgets from an iterable.
 
@@ -916,6 +975,10 @@ class Widget(DOMNode):
             after: Optional location to mount after. An `int` is the index
                 of the child to mount after, a `str` is a `query_one` query to
                 find the widget to mount after.
+            remove: Optional selector or widget type. If provided, matching
+                *direct* children will be removed prior to mounting the new
+                widgets. Use ``"*"`` to remove all direct children. Empty
+                string means no removal.
 
         Returns:
             An awaitable object that waits for widgets to be mounted.
@@ -927,7 +990,9 @@ class Widget(DOMNode):
             Only one of ``before`` or ``after`` can be provided. If both are
             provided a ``MountError`` will be raised.
         """
-        await_mount = self.mount(*widgets, before=before, after=after)
+        await_mount = self.mount(
+            *widgets, before=before, after=after, remove=remove
+        )
         return await_mount
 
     @overload

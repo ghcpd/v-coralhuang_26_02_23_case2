@@ -68,6 +68,23 @@ python -m textual
 
 Head over to the [Textual documentation](http://textual.textualize.io/) to start building!
 
+## 🔧 Mounting & replacing widgets (new)
+
+You can now atomically remove existing widgets and mount new ones in a single update to avoid flicker:
+
+```python
+await container.mount(
+    Button("New"),
+    remove="Label.old",  # remove matching *direct* children first
+)
+```
+
+- `remove` accepts CSS-like selectors (e.g., `"#id"`, `".class"`, `"Label.old"`, or a widget type).
+- `remove="*"` removes **all direct children** of the target parent.
+- An empty string (`""`) or `None` leaves existing widgets untouched.
+- Removal + mount is internally batched (`batch_update`) so the UI updates as one operation.
+- Only **direct children** are removed; nested descendants are left intact.
+
 ## Join us on Discord
 
 Join the Textual developers and community on our [Discord Server](https://discord.gg/Enf6Z3qhVr).
