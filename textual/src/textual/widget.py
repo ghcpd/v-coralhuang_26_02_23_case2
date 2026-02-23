@@ -838,6 +838,7 @@ class Widget(DOMNode):
         *widgets: Widget,
         before: int | str | Widget | None = None,
         after: int | str | Widget | None = None,
+        remove: str | None = None,
     ) -> AwaitMount:
         """Mount widgets below this widget (making this widget a container).
 
@@ -849,6 +850,12 @@ class Widget(DOMNode):
             after: Optional location to mount after. An `int` is the index
                 of the child to mount after, a `str` is a `query_one` query to
                 find the widget to mount after.
+            remove: Optional selector of children to remove *before* mounting the
+                new widget(s). This selector behaves the same as the arguments
+                passed to :meth:`~textual.dom.DOMNode.query` but is scoped to the
+                direct children of the widget. The special selector ``"*"``
+                matches all direct children. An empty string or ``None`` has no
+                effect.
 
         Returns:
             An awaitable object that waits for widgets to be mounted.
@@ -858,9 +865,11 @@ class Widget(DOMNode):
 
         Note:
             Only one of ``before`` or ``after`` can be provided. If both are
-            provided a ``MountError`` will be raised.
+            provided a ``MountError`` will be raised. The ``remove`` operation
+            is performed first and is atomic with the subsequent mount, which
+            ensures the UI does not flicker.
         """
-        # Check for duplicate IDs in the incoming widgets
+        # The new widgets themselves must not contain duplicate IDs.
         ids_to_mount = [widget.id for widget in widgets if widget.id is not None]
         unique_ids = set(ids_to_mount)
         num_unique_ids = len(unique_ids)
@@ -880,24 +889,44 @@ class Widget(DOMNode):
                 "Only one of `before` or `after` can be handled -- not both"
             )
 
-        # Decide the final resting place depending on what we've been asked
-        # to do.
-        insert_before: int | None = None
-        insert_after: int | None = None
-        if before is not None:
-            parent, insert_before = self._find_mount_point(before)
-        elif after is not None:
-            parent, insert_after = self._find_mount_point(after)
+        def _perform_mount() -> AwaitMount:
+            """Perform the removal (if requested) and the mount logic.
+
+            This inner function allows us to run both operations inside a single
+            ``batch_update`` block for atomicity.
+            """
+            # If requested, remove matching direct children first.
+            if remove:
+                self._remove_children(remove)
+
+            # Decide the final resting place depending on what we've been asked
+            # to do. We compute this after the removal so that selectors such as
+            # ``before="#anchor"`` refer to the post‑removal state of the
+            # children.
+            insert_before: int | None = None
+            insert_after: int | None = None
+            if before is not None:
+                parent, insert_before = self._find_mount_point(before)
+            elif after is not None:
+                parent, insert_after = self._find_mount_point(after)
+            else:
+                parent = self
+
+            mounted = self.app._register(
+                parent, *widgets, before=insert_before, after=insert_after
+            )
+
+            await_mount = AwaitMount(self, mounted)
+            self.call_next(await_mount)
+            return await_mount
+
+        # If removal is requested then we need to wrap both the removal and the
+        # subsequent mount in a batch update to avoid flicker.
+        if remove:
+            with self.app.batch_update():
+                return _perform_mount()
         else:
-            parent = self
-
-        mounted = self.app._register(
-            parent, *widgets, before=insert_before, after=insert_after
-        )
-
-        await_mount = AwaitMount(self, mounted)
-        self.call_next(await_mount)
-        return await_mount
+            return _perform_mount()
 
     def mount_all(
         self,
@@ -905,6 +934,7 @@ class Widget(DOMNode):
         *,
         before: int | str | Widget | None = None,
         after: int | str | Widget | None = None,
+        remove: str | None = None,
     ) -> AwaitMount:
         """Mount widgets from an iterable.
 
@@ -916,6 +946,9 @@ class Widget(DOMNode):
             after: Optional location to mount after. An `int` is the index
                 of the child to mount after, a `str` is a `query_one` query to
                 find the widget to mount after.
+            remove: Optional selector for children to remove before mounting the
+                new widgets. See :meth:`~textual.widget.Widget.mount` for more
+                information.
 
         Returns:
             An awaitable object that waits for widgets to be mounted.
@@ -927,10 +960,34 @@ class Widget(DOMNode):
             Only one of ``before`` or ``after`` can be provided. If both are
             provided a ``MountError`` will be raised.
         """
-        await_mount = self.mount(*widgets, before=before, after=after)
+        await_mount = self.mount(*widgets, before=before, after=after, remove=remove)
         return await_mount
 
-    @overload
+    def _remove_children(self, selector: str) -> None:
+        """Remove direct children matching ``selector`` from the DOM.
+
+        The selector syntax is the same as that accepted by
+        :meth:`~textual.dom.DOMNode.query`, however only *direct* children of
+        ``self`` will be considered. The special selector ``"*"`` matches all
+        direct children. An empty string or ``None`` is a no-op.
+
+        This method detaches the matching widgets immediately (so that subsequent
+        mounting can take place without the old widgets still being present) and
+        then delegates to :meth:`~textual.app.App._remove_nodes` to schedule
+        proper cleanup (unmount events, registry maintenance, etc.).
+        """
+        if not selector:
+            return
+        if selector == "*":
+            to_remove = list(self.children)
+        else:
+            # ``query`` returns all descendants; filter to direct children only.
+            to_remove = [w for w in self.query(selector) if w.parent is self]
+        if to_remove:
+            # ``_remove_nodes`` detaches immediately and returns an awaitable we
+            # can ignore.  The actual pruning happens asynchronously.
+            self.app._remove_nodes(to_remove, self)
+
     def move_child(
         self,
         child: int | Widget,

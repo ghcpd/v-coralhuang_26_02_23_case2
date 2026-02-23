@@ -68,6 +68,26 @@ python -m textual
 
 Head over to the [Textual documentation](http://textual.textualize.io/) to start building!
 
+## Mounting and removing widgets
+
+When adding widgets to a container (including the app's screen) you can use
+`mount()` as usual, but a new **`remove`** parameter makes it easy to replace
+existing content. The argument takes the same selector language used by
+`query()` and matches **direct children only**; the special selector
+`"*"` will match all children. Any matching widgets are removed *before* the
+new ones are mounted, and the two operations are wrapped in a
+[`batch_update`][textual.app.App.batch_update] to ensure the change is
+atomic and flicker-free.
+
+Example:
+
+```python
+await container.mount(Button("New"), remove="Label")
+```
+
+You can also use `remove` when mounting directly on an `App` instance and in
+`mount_all()`. This feature is available in the 0.51.0 release and later.
+
 ## Join us on Discord
 
 Join the Textual developers and community on our [Discord Server](https://discord.gg/Enf6Z3qhVr).

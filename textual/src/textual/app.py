@@ -1654,6 +1654,7 @@ class App(Generic[ReturnType], DOMNode):
         *widgets: Widget,
         before: int | str | Widget | None = None,
         after: int | str | Widget | None = None,
+        remove: str | None = None,
     ) -> AwaitMount:
         """Mount the given widgets relative to the app's screen.
 
@@ -1665,6 +1666,10 @@ class App(Generic[ReturnType], DOMNode):
             after: Optional location to mount after. An `int` is the index
                 of the child to mount after, a `str` is a `query_one` query to
                 find the widget to mount after.
+            remove: Optional selector for children of the screen to remove
+                before mounting the new widgets. See
+                :meth:`~textual.widget.Widget.mount` for details on selector
+                syntax and behaviour.
 
         Returns:
             An awaitable object that waits for widgets to be mounted.
@@ -1674,9 +1679,12 @@ class App(Generic[ReturnType], DOMNode):
 
         Note:
             Only one of ``before`` or ``after`` can be provided. If both are
-            provided a ``MountError`` will be raised.
+            provided a ``MountError`` will be raised. The removal is executed
+            atomically with the mount operation to avoid flicker.
         """
-        return self.screen.mount(*widgets, before=before, after=after)
+        return self.screen.mount(
+            *widgets, before=before, after=after, remove=remove
+        )
 
     def mount_all(
         self,
@@ -1684,17 +1692,21 @@ class App(Generic[ReturnType], DOMNode):
         *,
         before: int | str | Widget | None = None,
         after: int | str | Widget | None = None,
+        remove: str | None = None,
     ) -> AwaitMount:
         """Mount widgets from an iterable.
 
         Args:
             widgets: An iterable of widgets.
             before: Optional location to mount before. An `int` is the index
-                of the child to mount before, a `str` is a `query_one` query to
-                find the widget to mount before.
-            after: Optional location to mount after. An `int` is the index
-                of the child to mount after, a `str` is a `query_one` query to
-                find the widget to mount after.
+                of the child to mount before, a ``str`` is a ``query_one``
+                query to find the widget to mount before.
+            after: Optional location to mount after. An ``int`` is the index
+                of the child to mount after, a ``str`` is a ``query_one``
+                query to find the widget to mount after.
+            remove: Optional selector for children of the screen to remove
+                before mounting the new widgets. See
+                :meth:`~textual.widget.Widget.mount` for more information.
 
         Returns:
             An awaitable object that waits for widgets to be mounted.
@@ -1706,7 +1718,9 @@ class App(Generic[ReturnType], DOMNode):
             Only one of ``before`` or ``after`` can be provided. If both are
             provided a ``MountError`` will be raised.
         """
-        return self.mount(*widgets, before=before, after=after)
+        return self.mount(
+            *widgets, before=before, after=after, remove=remove
+        )
 
     def _init_mode(self, mode: str) -> AwaitMount:
         """Do internal initialisation of a new screen stack mode.
