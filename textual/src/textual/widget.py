@@ -838,6 +838,7 @@ class Widget(DOMNode):
         *widgets: Widget,
         before: int | str | Widget | None = None,
         after: int | str | Widget | None = None,
+        remove: str = "",
     ) -> AwaitMount:
         """Mount widgets below this widget (making this widget a container).
 
@@ -849,6 +850,9 @@ class Widget(DOMNode):
             after: Optional location to mount after. An `int` is the index
                 of the child to mount after, a `str` is a `query_one` query to
                 find the widget to mount after.
+            remove: Optional selector to remove matching widgets before mounting.
+                Use "*" to remove all children. The removal and mounting is performed
+                atomically to avoid flicker. Only direct children are removed.
 
         Returns:
             An awaitable object that waits for widgets to be mounted.
@@ -880,20 +884,57 @@ class Widget(DOMNode):
                 "Only one of `before` or `after` can be handled -- not both"
             )
 
-        # Decide the final resting place depending on what we've been asked
-        # to do.
-        insert_before: int | None = None
-        insert_after: int | None = None
-        if before is not None:
-            parent, insert_before = self._find_mount_point(before)
-        elif after is not None:
-            parent, insert_after = self._find_mount_point(after)
-        else:
-            parent = self
+        # Handle atomic removal and mounting with batch_update
+        if remove:
+            # Use batch_update to make remove+mount atomic
+            with self.app.batch_update():
+                # Handle special case of "*" to remove all children
+                if remove == "*":
+                    widgets_to_remove = list(self.children)
+                else:
+                    # Only match direct children, not all descendants
+                    from .css.match import match
+                    from .css.parse import parse_selectors
+                    
+                    selector_sets = parse_selectors(remove)
+                    widgets_to_remove = []
+                    for child in self.children:
+                        if match(selector_sets, child):
+                            widgets_to_remove.append(child)
+                
+                # Remove the matched widgets
+                for widget in widgets_to_remove:
+                    widget.remove()
+                
+                # Now proceed with normal mount logic
+                # Decide the final resting place depending on what we've been asked to do.
+                insert_before: int | None = None
+                insert_after: int | None = None
+                if before is not None:
+                    parent, insert_before = self._find_mount_point(before)
+                elif after is not None:
+                    parent, insert_after = self._find_mount_point(after)
+                else:
+                    parent = self
 
-        mounted = self.app._register(
-            parent, *widgets, before=insert_before, after=insert_after
-        )
+                mounted = self.app._register(
+                    parent, *widgets, before=insert_before, after=insert_after
+                )
+        else:
+            # Normal mount without removal
+            # Decide the final resting place depending on what we've been asked to do.
+            insert_before: int | None = None
+            insert_after: int | None = None
+            if before is not None:
+                parent, insert_before = self._find_mount_point(before)
+            elif after is not None:
+                parent, insert_after = self._find_mount_point(after)
+            else:
+                parent = self
+
+            mounted = self.app._register(
+                parent, *widgets, before=insert_before, after=insert_after
+            )
 
         await_mount = AwaitMount(self, mounted)
         self.call_next(await_mount)
@@ -905,6 +946,7 @@ class Widget(DOMNode):
         *,
         before: int | str | Widget | None = None,
         after: int | str | Widget | None = None,
+        remove: str = "",
     ) -> AwaitMount:
         """Mount widgets from an iterable.
 
@@ -916,6 +958,9 @@ class Widget(DOMNode):
             after: Optional location to mount after. An `int` is the index
                 of the child to mount after, a `str` is a `query_one` query to
                 find the widget to mount after.
+            remove: Optional selector to remove matching widgets before mounting.
+                Use "*" to remove all children. The removal and mounting is performed
+                atomically to avoid flicker.
 
         Returns:
             An awaitable object that waits for widgets to be mounted.
@@ -927,7 +972,7 @@ class Widget(DOMNode):
             Only one of ``before`` or ``after`` can be provided. If both are
             provided a ``MountError`` will be raised.
         """
-        await_mount = self.mount(*widgets, before=before, after=after)
+        await_mount = self.mount(*widgets, before=before, after=after, remove=remove)
         return await_mount
 
     @overload

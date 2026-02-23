@@ -86,7 +86,9 @@ class TestMountRemove:
             # After operation: only the new label
             assert len(container.children) == 1
             assert container.query_one("#goodbye") is not None
-            assert container.query_one("#goodbye").renderable == "Goodbye"
+            # Check the text content (renderable is a Text object)
+            label_renderable = container.query_one("#goodbye").renderable
+            assert label_renderable.plain == "Goodbye"
     
     async def test_mount_remove_by_id(self):
         """Test removing widgets by ID selector."""
@@ -336,7 +338,8 @@ class TestMountRemove:
             assert len(container.query("Label.old")) == 0
             assert len(container.query(".important")) == 1  # Label 3 remains
             assert len(container.query(Button)) == 1  # Button remains
-            assert container.query_one(Static) is not None
+            # Check that a Static widget was mounted
+            assert len(container.query(Static)) >= 1
     
     async def test_mount_remove_nested_query(self):
         """Test that remove only affects direct children, not nested descendants."""
