@@ -1,0 +1,9 @@
+Problem description: It’s common to remove some widgets and add others as part of a UI update. To make this easier, add a `remove` parameter to the `mount` methods. `remove` accepts a selector and removes matching widgets **before** mounting the new widgets. The remove + mount must be **atomic** to avoid flicker (may need to be wrapped in something like `batch_update`).
+
+Requirements:
+
+1. Implement the feature: support `remove=<selector>` on the relevant `mount` method(s). It should remove matching widgets prior to mounting the new widget(s).
+2. Atomicity: ensure remove+mount happens as one update to avoid flicker (use the project’s batching mechanism if available).
+3. Make all existing failing tests pass by fixing the codebase. Do not add new test scripts/files; only edit existing source and existing tests (only if truly necessary).
+4. Update the README to document the new `remove` parameter, selector behavior (including `"*"`), and any compatibility notes.
+5. Run the project’s existing test command(s) and confirm all tests pass (e.g., `pytest`, `python -m pytest -v`, or the repo’s documented test command).
