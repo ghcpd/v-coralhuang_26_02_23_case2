@@ -114,6 +114,35 @@ https://user-images.githubusercontent.com/554369/197360718-0c834ef5-6285-4d37-85
 
 
 
+## Features
+
+### Atomic Mount with Remove
+
+Textual's `mount()` and `mount_all()` methods support an optional `remove` parameter that allows you to atomically remove existing widgets before mounting new ones. This prevents flicker and makes UI updates cleaner.
+
+```python
+# Remove all Label widgets and mount a new Button
+await container.mount(Button("Click me"), remove="Label")
+
+# Remove all children and mount new content
+await container.mount(Static("New content"), remove="*")
+
+# Remove specific widgets by ID
+await container.mount(Label("Updated"), remove="#old-label")
+
+# Remove widgets by CSS class
+await container.mount(Button("New"), remove=".removable")
+```
+
+The `remove` parameter accepts any CSS selector, including:
+- **Type selectors**: `"Label"`, `"Button"`, etc.
+- **ID selectors**: `"#widget-id"`
+- **Class selectors**: `".class-name"`
+- **Universal selector**: `"*"` (removes all children)
+- **Complex selectors**: `"Label.old"`, combining multiple criteria
+
+The removal and mounting happen atomically within a batch update, ensuring no flicker or intermediate states are visible to the user.
+
 ## Reference commands
 
 The `textual` command has a few sub-commands to preview Textual styles.
