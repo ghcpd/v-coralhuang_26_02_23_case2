@@ -108,9 +108,15 @@ class AwaitMount:
         ```
     """
 
-    def __init__(self, parent: Widget, widgets: Sequence[Widget]) -> None:
+    def __init__(
+        self,
+        parent: Widget,
+        widgets: Sequence[Widget],
+        await_remove: "AwaitRemove | None" = None,
+    ) -> None:
         self._parent = parent
         self._widgets = widgets
+        self._await_remove = await_remove
 
     async def __call__(self) -> None:
         """Allows awaiting via a call operation."""
@@ -118,6 +124,10 @@ class AwaitMount:
 
     def __await__(self) -> Generator[None, None, None]:
         async def await_mount() -> None:
+            # First wait for any removal to complete
+            if self._await_remove is not None:
+                await self._await_remove
+            # Then wait for widgets to be mounted
             if self._widgets:
                 aws = [
                     create_task(widget._mounted_event.wait(), name="await mount")
@@ -838,6 +848,7 @@ class Widget(DOMNode):
         *widgets: Widget,
         before: int | str | Widget | None = None,
         after: int | str | Widget | None = None,
+        remove: str | None = None,
     ) -> AwaitMount:
         """Mount widgets below this widget (making this widget a container).
 
@@ -849,6 +860,9 @@ class Widget(DOMNode):
             after: Optional location to mount after. An `int` is the index
                 of the child to mount after, a `str` is a `query_one` query to
                 find the widget to mount after.
+            remove: Optional CSS selector. Widgets matching this selector will be
+                removed before mounting the new widgets. The removal and mount
+                happen atomically to prevent flicker.
 
         Returns:
             An awaitable object that waits for widgets to be mounted.
@@ -891,11 +905,21 @@ class Widget(DOMNode):
         else:
             parent = self
 
-        mounted = self.app._register(
-            parent, *widgets, before=insert_before, after=insert_after
-        )
+        # Handle removal + mount atomically to prevent flicker
+        await_remove = None
+        if remove:
+            with self.app.batch_update():
+                # Remove matching widgets before mounting new ones
+                await_remove = parent.query(remove).remove()
+                mounted = self.app._register(
+                    parent, *widgets, before=insert_before, after=insert_after
+                )
+        else:
+            mounted = self.app._register(
+                parent, *widgets, before=insert_before, after=insert_after
+            )
 
-        await_mount = AwaitMount(self, mounted)
+        await_mount = AwaitMount(self, mounted, await_remove)
         self.call_next(await_mount)
         return await_mount
 
@@ -905,6 +929,7 @@ class Widget(DOMNode):
         *,
         before: int | str | Widget | None = None,
         after: int | str | Widget | None = None,
+        remove: str | None = None,
     ) -> AwaitMount:
         """Mount widgets from an iterable.
 
@@ -916,6 +941,9 @@ class Widget(DOMNode):
             after: Optional location to mount after. An `int` is the index
                 of the child to mount after, a `str` is a `query_one` query to
                 find the widget to mount after.
+            remove: Optional CSS selector. Widgets matching this selector will be
+                removed before mounting the new widgets. The removal and mount
+                happen atomically to prevent flicker.
 
         Returns:
             An awaitable object that waits for widgets to be mounted.
@@ -927,7 +955,7 @@ class Widget(DOMNode):
             Only one of ``before`` or ``after`` can be provided. If both are
             provided a ``MountError`` will be raised.
         """
-        await_mount = self.mount(*widgets, before=before, after=after)
+        await_mount = self.mount(*widgets, before=before, after=after, remove=remove)
         return await_mount
 
     @overload
